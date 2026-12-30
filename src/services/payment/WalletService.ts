@@ -8,6 +8,8 @@ export type {
   QrMerchantPaymentOutput,
   TransferVIGInput,
   TransferVIGOutput,
+  TransferVIGResult,
+  TransferVIGUnavailable,
 } from '../WalletService';
 
 export {

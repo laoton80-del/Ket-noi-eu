@@ -355,11 +355,13 @@ async function main(): Promise<void> {
     const executableTopup = serverTopup.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '');
     assert.doesNotMatch(executableTopup, /body\.amount/);
   });
-  await test('wallet P2P client reuses Firebase walletOps auth and a collision-resistant suffix', () => {
-    assert.match(fintechWalletText, /import \{ callWalletOps, syncWalletFromServer \} from '\.\.\/\.\.\/state\/wallet'/);
-    assert.match(fintechWalletText, /await callWalletOps<[^>]+>\(\{[\s\S]*op: 'p2pTransfer'/);
-    assert.match(walletTopUpScreenText, /idempotencyKey: `p2p-\$\{senderPhone\}-\$\{Date\.now\(\)\}-\$\{Math\.random\(\)\.toString\(36\)\.slice\(2, 8\)\}`/);
-    assert.match(fintechWalletText, /code: 'not_available', messageVi: 'Chuyển tiền P2P hiện chưa khả dụng\.'/);
+  await test('wallet P2P client is fail-closed and does not dispatch walletOps or Supabase RPC', () => {
+    assert.doesNotMatch(fintechWalletText, /callWalletOps/);
+    assert.doesNotMatch(fintechWalletText, /p2pTransfer/);
+    assert.doesNotMatch(fintechWalletText, /transfer_vig_tokens_p2p/);
+    assert.match(fintechWalletText, /code: 'not_available'/);
+    assert.match(walletTopUpScreenText, /disabled=\{P2P_SEND_DISABLED\}/);
+    assert.doesNotMatch(walletTopUpScreenText, /transferVigTokensByPhone/);
   });
   await test('wallet hold reversal is terminal and repeated rollback cannot mint credits', async () => {
     const h = harness(); const uid = 'hold-sequence-user'; const key = 'hold-sequence-key';

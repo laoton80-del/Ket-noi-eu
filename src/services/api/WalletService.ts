@@ -19,6 +19,8 @@ export {
   type StripeTopUpCreditOutput,
   type TransferVIGInput,
   type TransferVIGOutput,
+  type TransferVIGResult,
+  type TransferVIGUnavailable,
   type WalletBalanceRow,
   WalletServiceError,
 } from '../WalletService';
