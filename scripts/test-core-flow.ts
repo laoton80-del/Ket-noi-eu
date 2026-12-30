@@ -21,16 +21,29 @@ function isRecord(v: unknown): v is UnknownRecord {
   return typeof v === 'object' && v !== null;
 }
 
-function parseEnvelope<T>(raw: string): { success: true; data: T } | { success: false; error: string } | null {
+function parseEnvelope<T>(
+  raw: string
+): { success: true; data: T } | { success: false; error: string; code?: string } | null {
   try {
     const v: unknown = raw.length === 0 ? null : JSON.parse(raw);
     if (!isRecord(v)) return null;
     if (v.success === true && 'data' in v) return { success: true, data: v.data as T };
-    if (v.success === false && typeof v.error === 'string') return { success: false, error: v.error };
+    if (v.success === false && typeof v.error === 'string') {
+      return typeof v.code === 'string'
+        ? { success: false, error: v.error, code: v.code }
+        : { success: false, error: v.error };
+    }
     return null;
   } catch {
     return null;
   }
+}
+
+function isP2pFailClosedPass(
+  status: number,
+  envelope: { success: true; data: unknown } | { success: false; error: string; code?: string } | null
+): boolean {
+  return status === 503 && envelope?.success === false && envelope.code === 'NOT_AVAILABLE';
 }
 
 async function safeReadBody(res: Response): Promise<string> {
@@ -202,8 +215,12 @@ async function main(): Promise<void> {
       );
       if (r.status === 0) {
         fail(`STEP 3: TRANSFER FAILED — ${r.raw}`);
+      } else if (isP2pFailClosedPass(r.status, r.envelope)) {
+        ok(`STEP 3: TRANSFER FAIL-CLOSED — HTTP 503 NOT_AVAILABLE`);
       } else if (r.envelope?.success === true) {
-        ok(`STEP 3: TRANSFER SUCCESS — senderTx=${r.envelope.data.senderTransactionId}`);
+        fail(`STEP 3: TRANSFER UNEXPECTED SUCCESS — senderTx=${r.envelope.data.senderTransactionId}`);
+      } else if (r.status === 503) {
+        fail(`STEP 3: TRANSFER FAILED — HTTP 503 without NOT_AVAILABLE (HTTP ${r.status})`);
       } else if (r.envelope?.success === false) {
         fail(`STEP 3: TRANSFER FAILED — ${r.envelope.error} (HTTP ${r.status})`);
       } else {

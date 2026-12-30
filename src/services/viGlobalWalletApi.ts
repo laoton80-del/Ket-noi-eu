@@ -32,37 +32,9 @@ export async function fetchBalance(): Promise<ServiceResult<WalletBalanceData>> 
 }
 
 export async function transferVIG(
-  receiverId: string,
-  amount: number,
-  feeVIG?: number
+  _receiverId: string,
+  _amount: number,
+  _feeVIG?: number
 ): Promise<ServiceResult<WalletTransferData>> {
-  const toUserId = receiverId.trim();
-  if (toUserId.length === 0) {
-    return { ok: false, error: 'receiverId không hợp lệ.', status: 400 };
-  }
-  if (!Number.isFinite(amount) || amount <= 0) {
-    return { ok: false, error: 'Số VIG phải là số dương.', status: 400 };
-  }
-
-  const body: { toUserId: string; amountVIG: number; feeVIG?: number } = {
-    toUserId,
-    amountVIG: amount,
-  };
-  if (feeVIG !== undefined) body.feeVIG = feeVIG;
-
-  const res = await restApiFetchJson<WalletTransferData>('/api/wallet/transfer', {
-    method: 'POST',
-    body,
-  });
-
-  if (!res.ok) {
-    return { ok: false, error: res.error, status: res.status, unreachable: res.unreachable };
-  }
-
-  const bal = await restApiFetchJson<WalletBalanceData>('/api/wallet/balance', { method: 'GET' });
-  if (bal.ok) {
-    applyRestApiVigBalance(bal.data.balanceVIG);
-  }
-
-  return { ok: true, data: res.data };
+  return { ok: false, error: 'NOT_AVAILABLE', status: 503 };
 }

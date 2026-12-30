@@ -54,7 +54,9 @@ import { FontFamily } from '../theme/typography';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { authenticateBiometric, getBiometricAvailability, isValidWalletPin } from '../security/biometricUnlock';
 import { consumePendingSellResume } from '../services/selling/sellResumeStorage';
-import { transferVigTokensByPhone } from '../services/fintech/WalletService';
+/** Owner decision: keep the P2P entry visible, but send stays disabled until reopen criteria are met. */
+const P2P_SEND_DISABLED = true;
+const P2P_UNAVAILABLE_COPY = 'Chuyển tiền P2P tạm thời chưa khả dụng.';
 
 /** Temporary diagnostic: set `EXPO_PUBLIC_WALLET_DIAGNOSTIC_SKIP_CHECKOUT_SHEET=1` so Wallet mounts without `PremiumCheckoutSheet`. Remove after crash is isolated. */
 const WALLET_DIAGNOSTIC_SKIP_PREMIUM_CHECKOUT_SHEET =
@@ -241,40 +243,8 @@ export function WalletTopUpScreen() {
   }));
 
   const submitP2PTransfer = useCallback(async () => {
-    if (!user) {
-      return;
-    }
-    if (!walletUnlocked) {
-      Alert.alert(w.walletLockedTitle, w.walletLockedBody);
-      return;
-    }
-    const senderPhone = user.phone.trim();
-    const recipient = recipientPhone.trim();
-    const amount = Number.parseInt(transferAmount, 10);
-    if (senderPhone.length < 8 || recipient.length < 8 || !Number.isFinite(amount) || amount <= 0) {
-      Alert.alert('Thiếu dữ liệu', 'Vui lòng nhập số điện thoại hợp lệ và số VIO Credits lớn hơn 0.');
-      return;
-    }
-    setP2pSubmitting(true);
-    try {
-      const result = await transferVigTokensByPhone({
-        senderPhone,
-        recipientPhone: recipient,
-        amountVig: amount,
-        idempotencyKey: `p2p-${senderPhone}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-      });
-      if (!result.ok) {
-        Alert.alert('Không thể chuyển VIO Credits', result.messageVi);
-        return;
-      }
-      Alert.alert('Chuyển thành công', `Đã chuyển ${formatVioCredits(result.amountVig)} đến ${result.recipientPhone}.`);
-      setRecipientPhone('');
-      setTransferAmount('');
-      setP2pVisible(false);
-    } finally {
-      setP2pSubmitting(false);
-    }
-  }, [recipientPhone, transferAmount, user, w.walletLockedBody, w.walletLockedTitle, walletUnlocked]);
+    return;
+  }, []);
 
   if (__DEV__) {
     console.log('[diag][WalletTopUp] hooks settled', { hasUser: Boolean(user) });
@@ -608,16 +578,18 @@ export function WalletTopUpScreen() {
         </Pressable>
 
         <Pressable
-          onPress={() => setP2pVisible(true)}
-          style={({ pressed }) => [styles.p2pEntry, pressed && { opacity: 0.9 }]}
+          disabled={P2P_SEND_DISABLED}
+          style={({ pressed }) => [styles.p2pEntry, (pressed || P2P_SEND_DISABLED) && { opacity: 0.72 }]}
           className={mergeWebClassNames('kn-glass', 'kn-neon-b2b')}
           accessibilityRole="button"
-          accessibilityLabel="Chuyển VIO Credits theo số điện thoại"
+          accessibilityLabel="Chuyển VIO Credits theo số điện thoại. Tạm thời chưa khả dụng."
+          accessibilityHint="P2P đang tắt. Không gửi giao dịch và không trừ số dư."
+          accessibilityState={{ disabled: true }}
         >
           <Ionicons name="swap-horizontal" size={22} color={theme.hybrid.signalStrong} />
           <View style={styles.p2pEntryText}>
             <Text style={styles.p2pEntryTitle}>Chuyển VIO Credits (P2P)</Text>
-            <Text style={styles.p2pEntrySub}>Chuyển thẳng đến ví người nhận bằng số điện thoại.</Text>
+            <Text style={styles.p2pEntrySub}>{P2P_UNAVAILABLE_COPY}</Text>
           </View>
           <Ionicons name="chevron-forward" size={22} color={theme.hybrid.signalStrong} />
         </Pressable>
@@ -871,6 +843,7 @@ export function WalletTopUpScreen() {
         <View style={styles.modalBackdrop}>
           <Reanimated.View style={[styles.p2pModalCard, p2pModalAnimStyle]} className={mergeWebClassNames('kn-glass')}>
             <Text style={styles.p2pModalTitle}>Chuyển VIO Credits</Text>
+            <Text style={styles.p2pModalSub}>{P2P_UNAVAILABLE_COPY}</Text>
             <Text style={styles.p2pModalSub}>Số dư hiện tại: {formatVioCredits(wallet.credits)}</Text>
             <TextInput
               value={recipientPhone}
@@ -894,13 +867,16 @@ export function WalletTopUpScreen() {
               </Pressable>
               <Pressable
                 onPress={() => void submitP2PTransfer()}
-                style={({ pressed }) => [styles.p2pSubmitBtn, (pressed || p2pSubmitting) && { opacity: 0.86 }]}
-                disabled={p2pSubmitting}
+                style={({ pressed }) => [styles.p2pSubmitBtn, (pressed || p2pSubmitting || P2P_SEND_DISABLED) && { opacity: 0.72 }]}
+                disabled={p2pSubmitting || P2P_SEND_DISABLED}
+                accessibilityRole="button"
+                accessibilityLabel="Xác nhận chuyển P2P. Tạm thời chưa khả dụng."
+                accessibilityState={{ disabled: true }}
               >
                 {p2pSubmitting ? (
                   <ActivityIndicator size="small" color={theme.hybrid.onSignal} />
                 ) : (
-                  <Text style={styles.p2pSubmitText}>Xác nhận chuyển</Text>
+                  <Text style={styles.p2pSubmitText}>P2P chưa khả dụng</Text>
                 )}
               </Pressable>
             </View>

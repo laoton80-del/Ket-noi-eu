@@ -114,111 +114,30 @@ export type TransferVIGOutput = Readonly<{
   receiverTransactionId: string;
 }>;
 
+export type TransferVIGUnavailable = Readonly<{
+  ok: false;
+  code: 'NOT_AVAILABLE';
+  reason: 'p2p_fail_closed';
+  message: string;
+}>;
+
+export type TransferVIGResult = TransferVIGOutput | TransferVIGUnavailable;
+
+export const TRANSFER_VIG_NOT_AVAILABLE: TransferVIGUnavailable = {
+  ok: false,
+  code: 'NOT_AVAILABLE',
+  reason: 'p2p_fail_closed',
+  message: 'P2P transfer is temporarily unavailable.',
+};
+
 /**
- * Atomic P2P: conditional debit on sender, credit receiver, dual ledger rows (per-wallet `walletId`).
- * Uses `Serializable` isolation to reduce lost-update races on `balanceVIG`.
+ * Owner decision: P2P is fail-closed. Return typed NOT_AVAILABLE before any
+ * Prisma read/write, network call, debit, credit, or ledger receipt.
+ * Re-open only after the server proves a stable Firebase UID ↔ wallet-owner
+ * binding and a reconcilable ledger/receipt.
  */
-export async function transferVIG(input: TransferVIGInput): Promise<TransferVIGOutput> {
-  const fromUserId = input.fromUserId.trim();
-  const toUserId = input.toUserId.trim();
-  const amountVIG = roundVig(input.amountVIG);
-  const feeVIG = roundVig(input.feeVIG ?? 0);
-
-  assertPositiveFiniteVig(amountVIG, 'amountVIG');
-  if (amountVIG + VIG_EPSILON < MIN_P2P_TRANSFER_VIG) {
-    throw new WalletServiceError('invalid_amount', 'Minimum transfer is 1.0 VIO Credits');
-  }
-  if (feeVIG < 0 || !Number.isFinite(feeVIG)) {
-    throw new WalletServiceError('invalid_amount', 'feeVIG must be a finite number >= 0');
-  }
-
-  if (fromUserId === toUserId) {
-    throw new WalletServiceError('self_transfer_not_allowed', 'Sender and receiver must differ');
-  }
-
-  const totalDebit = roundVig(amountVIG + feeVIG);
-  assertPositiveFiniteVig(totalDebit, 'totalDebit');
-
-  try {
-    return await getPrisma().$transaction(
-      async (tx) => {
-        const [senderWallet, receiverWallet] = await Promise.all([
-          tx.wallet.findUnique({ where: { userId: fromUserId } }),
-          tx.wallet.findUnique({ where: { userId: toUserId } }),
-        ]);
-
-        if (!senderWallet || !receiverWallet) {
-          throw new WalletServiceError('wallet_not_found', 'Both parties must have an existing wallet row');
-        }
-
-        const senderDecrement = await tx.wallet.updateMany({
-          where: {
-            id: senderWallet.id,
-            balanceVIG: { gte: totalDebit },
-          },
-          data: {
-            balanceVIG: { decrement: totalDebit },
-          },
-        });
-
-        if (senderDecrement.count !== 1) {
-          throw new WalletServiceError('insufficient_funds', 'Sender balance is insufficient for amount + fee');
-        }
-
-        await tx.wallet.update({
-          where: { id: receiverWallet.id },
-          data: { balanceVIG: { increment: amountVIG } },
-        });
-
-        const [senderLeg, receiverLeg] = await Promise.all([
-          tx.transaction.create({
-            data: {
-              walletId: senderWallet.id,
-              senderId: fromUserId,
-              receiverId: toUserId,
-              amountVIG,
-              feeAmount: feeVIG,
-              type: TxType.P2P,
-              status: TxStatus.SUCCESS,
-            },
-          }),
-          tx.transaction.create({
-            data: {
-              walletId: receiverWallet.id,
-              senderId: fromUserId,
-              receiverId: toUserId,
-              amountVIG,
-              feeAmount: 0,
-              type: TxType.P2P,
-              status: TxStatus.SUCCESS,
-            },
-          }),
-        ]);
-
-        return {
-          senderWalletId: senderWallet.id,
-          receiverWalletId: receiverWallet.id,
-          amountVIG,
-          feeVIG,
-          senderTransactionId: senderLeg.id,
-          receiverTransactionId: receiverLeg.id,
-        };
-      },
-      {
-        isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
-        maxWait: 5000,
-        timeout: 15_000,
-      }
-    );
-  } catch (e) {
-    if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2034') {
-      throw new WalletServiceError(
-        'concurrency_conflict',
-        'Transfer aborted due to a serialization conflict; safe to retry.'
-      );
-    }
-    throw e;
-  }
+export async function transferVIG(_input: TransferVIGInput): Promise<TransferVIGResult> {
+  return TRANSFER_VIG_NOT_AVAILABLE;
 }
 
 export type WalletBalanceRow = Readonly<{

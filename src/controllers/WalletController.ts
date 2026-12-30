@@ -3,6 +3,7 @@ import type { Request, Response } from 'express';
 import {
   getWalletBalanceByUserId,
   transferVIG,
+  type TransferVIGResult,
   WalletServiceError,
 } from '../services/WalletService';
 import { jsonFail, jsonOk } from '../utils/apiEnvelope';
@@ -26,6 +27,12 @@ function readString(value: unknown): string | null {
 function readFiniteNumber(value: unknown): number | null {
   if (typeof value !== 'number' || !Number.isFinite(value)) return null;
   return value;
+}
+
+function isTransferUnavailable(
+  out: TransferVIGResult,
+): out is Extract<TransferVIGResult, { code: 'NOT_AVAILABLE' }> {
+  return 'code' in out && out.code === 'NOT_AVAILABLE';
 }
 
 export async function getBalance(req: Request, res: Response): Promise<void> {
@@ -96,6 +103,11 @@ export async function postTransfer(req: Request, res: Response): Promise<void> {
       amountVIG,
       feeVIG,
     });
+
+    if (isTransferUnavailable(out)) {
+      jsonFail(res, out.message, 503, 'NOT_AVAILABLE');
+      return;
+    }
 
     jsonOk(res, out);
   } catch (err: unknown) {
